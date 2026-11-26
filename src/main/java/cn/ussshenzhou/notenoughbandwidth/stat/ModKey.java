@@ -12,7 +12,6 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * @author USS_Shenzhou
@@ -21,7 +20,7 @@ import org.lwjgl.glfw.GLFW;
 public class ModKey {
     public static final KeyMapping STAT = new KeyMapping(
             "key.neb.stat", KeyConflictContext.UNIVERSAL, KeyModifier.ALT,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N, new KeyMapping.Category(Identifier.fromNamespaceAndPath(ModConstants.MOD_ID, "stat"))
+            InputConstants.Type.KEYBOARD, InputConstants.KEY_N, new KeyMapping.Category(Identifier.fromNamespaceAndPath(ModConstants.MOD_ID, "stat"))
     );
 
     @SubscribeEvent
