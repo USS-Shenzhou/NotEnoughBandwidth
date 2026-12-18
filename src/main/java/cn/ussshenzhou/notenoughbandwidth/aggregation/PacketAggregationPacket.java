@@ -5,6 +5,7 @@ import cn.ussshenzhou.notenoughbandwidth.ModConstants;
 import cn.ussshenzhou.notenoughbandwidth.config.ConfigHelper;
 import cn.ussshenzhou.notenoughbandwidth.indextype.CustomPacketPrefixHelper;
 import cn.ussshenzhou.notenoughbandwidth.stat.SimpleStatManager;
+import cn.ussshenzhou.notenoughbandwidth.util.PacketBufferFactory;
 import cn.ussshenzhou.notenoughbandwidth.zstd.ZstdHelper;
 import com.mojang.logging.LogUtils;
 import io.netty.buffer.ByteBufAllocator;
@@ -102,15 +103,29 @@ public class PacketAggregationPacket implements CustomPacketPayload {
 
     private void encodePackets(RegistryFriendlyByteBuf raw, AggregatedEncodePacket packet) {
         var type = packet.type;
-        // p
-        CustomPacketPrefixHelper.write(type, raw);
-        // s
-        var d = new RegistryFriendlyByteBuf(ByteBufAllocator.DEFAULT.buffer(), raw.registryAccess(), raw.getConnectionType());
-        packet.encode(d, protocolInfo, connection.getSending());
-        raw.writeVarInt(d.readableBytes());
-        // d
-        raw.writeBytes(d);
-        d.release();
+        var d = PacketBufferFactory.wrap(
+                ByteBufAllocator.DEFAULT.buffer(),
+                raw.registryAccess(),
+                raw.getConnectionType(),
+                connection
+        );
+        try {
+            if (!packet.encode(d, protocolInfo, connection.getSending())) {
+                // Never emit a corrupted 0-byte subpacket stub; fall back to direct vanilla send.
+                var fallback = packet.getRawPacket();
+                if (fallback != null && connection != null && connection.isConnected()) {
+                    connection.send(fallback);
+                }
+                return;
+            }
+            // p
+            CustomPacketPrefixHelper.write(type, raw);
+            // s + d
+            raw.writeVarInt(d.readableBytes());
+            raw.writeBytes(d);
+        } finally {
+            d.release();
+        }
     }
 
     //----------------------------------------decode----------------------------------------
@@ -154,7 +169,12 @@ public class PacketAggregationPacket implements CustomPacketPayload {
         // s
         var size = buf.readVarInt();
         // d
-        var data = new RegistryFriendlyByteBuf(buf.readRetainedSlice(size), this.data.registryAccess(), this.data.getConnectionType());
+        var data = PacketBufferFactory.wrap(
+                buf.readRetainedSlice(size),
+                this.data.registryAccess(),
+                this.data.getConnectionType(),
+                this.connection
+        );
         packetsToHandle.add(new AggregatedDecodePacket(type, data));
     }
 
