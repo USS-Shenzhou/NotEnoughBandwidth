@@ -9,6 +9,8 @@ import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.payload.*;
 
 import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -51,13 +53,35 @@ public class NotEnoughBandwidthConfig implements TConfig {
         add(CommonRegisterPayload.ID.toString());
     }};
 
+    @Expose(serialize = false, deserialize = false)
+    public static final Set<String> RUNTIME_SKIP_LIST = ConcurrentHashMap.newKeySet();
+
     public static NotEnoughBandwidthConfig get() {
         return ConfigHelper.getConfigRead(NotEnoughBandwidthConfig.class);
     }
 
+    public static void markRuntimeSkip(String type) {
+        if (RUNTIME_SKIP_LIST.add(type)) {
+            LogUtils.getLogger().warn("NEB: Auto-bypassing incompatible packet type '{}' for future sends.", type);
+        }
+    }
+
     public static boolean skipType(String type) {
+        if (COMMON_BLACK_LIST.contains(type) || RUNTIME_SKIP_LIST.contains(type)) {
+            return true;
+        }
         var cfg = get();
-        return COMMON_BLACK_LIST.contains(type) || (cfg.compatibleMode && cfg.blackList.contains(type));
+        if (!cfg.compatibleMode) {
+            return false;
+        }
+        if (cfg.blackList.contains(type)) {
+            return true;
+        }
+        int colon = type.indexOf(':');
+        if (colon > 0) {
+            return cfg.blackList.contains(type.substring(0, colon) + ":*");
+        }
+        return false;
     }
 
     public int getContextLevel() {
